@@ -1,0 +1,35 @@
+{
+  "package": "com.mojang.minecraftpe",
+  "name": "我的世界",
+  "versionName": "1.0",
+  "versionCode": 1,
+  "minPlatformVersion": 1070,
+  "icon": "/assets/images/logo.png",
+  "appCategory": ["games"],
+  "deviceTypeList": ["watch-square"],
+  "config": {
+    "designWidth": 390
+  },
+  "display": {
+    "backgroundColor": "#000000"
+  },
+  "features": [
+    { "name": "blueos.app.app" },
+    { "name": "blueos.app.router" },
+    { "name": "system.rotation" },
+    { "name": "system.timer" },
+    { "name": "system.prompt" },
+    { "name": "blueos.hardware.display.brightness" }
+  ],
+  "router": {
+    "entry": "pages/Game",
+    "pages": {
+      "pages/Game": {
+        "component": "index"
+      }
+    }
+  },
+  "distrubuteRules": {
+    "minAPILevel": 1
+  }
+}

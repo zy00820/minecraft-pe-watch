@@ -1,0 +1,38 @@
+# BlueOS 构建产物
+build/
+dist/
+
+# 临时上传文件
+.uploads/
+.trae/
+/tmp/
+
+# 签名私钥（绝不能提交）
+sign/
+
+# 打包器自身的 node_modules（60MB）
+blueos-pack/node_modules/
+blueos-pack/*.log
+
+# 本地打包器（可选，体积大）
+blueos-pack/dist/linux/quickjs-snapshot
+blueos-pack/dist/linux/jerry
+blueos-pack/dist/linux/jerry-snapshot
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 本地产物
+*.log
+.bash_history
+
+# 构建缓存
+.cache/
+.temp/

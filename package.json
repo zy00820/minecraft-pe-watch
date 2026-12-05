@@ -1,0 +1,10 @@
+{
+  "name": "minecraft-pe-watch",
+  "version": "1.0.0",
+  "description": "Minecraft Pixel Edition for iQOO Watch GT (BlueOS)",
+  "main": "src/pages/Game/index.ux",
+  "scripts": {
+    "build": "blueos build",
+    "dev": "blueos dev"
+  }
+}

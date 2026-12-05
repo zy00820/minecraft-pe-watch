@@ -1,0 +1,9 @@
+<script>
+export default {
+  onCreate() {
+    console.log('[MC] Minecraft PE (com.mojang.minecraftpe) launched')
+  },
+  onShow() {},
+  onHide() {}
+}
+</script>
