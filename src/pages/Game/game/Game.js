@@ -22,10 +22,16 @@ const TEAM = [
 // 弹窗页面状态
 const PAGE = {
   NONE: null,
-  MAIN_MENU: 'menu',       // 主菜单（暂停）
-  SETTINGS: 'settings',    // 设置
-  ABOUT: 'about'           // 关于 / 开发团队
+  MAIN_MENU: 'menu',
+  SETTINGS: 'settings',
+  ABOUT: 'about'
 }
+
+// BlueOS 只支持 bold 和 font-size，不支持 font-family
+const FONT_SMALL = '10px'
+const FONT_NORMAL = '12px'
+const FONT_BOLD = 'bold 12px'
+const FONT_TITLE = 'bold 14px'
 
 class Game {
   constructor(ctx, cw, ch) {
@@ -42,47 +48,77 @@ class Game {
     this.input = { left: false, right: false, jump: false }
 
     this.selectedIndex = 0
-    this.paused = false
     this.tick = 0
-    this.lastTime = 0
+    this.lastTime = Date.now()
     this.fps = 0
 
     this.running = false
+    this.timerId = null
     this.touchStartPos = null
     this.touchStartT = 0
     this.pendingAction = null
 
-    // UI 弹窗状态
     this.currentPage = PAGE.NONE
-    this.modalButtons = [] // 当前弹窗可点击按钮列表，每帧更新
+    this.modalButtons = []
+
+    // 启动后先画一帧验证 canvas 正常
+    this._drawSplash()
+  }
+
+  // 启动画面 — 确保 canvas 能画
+  _drawSplash() {
+    const ctx = this.ctx
+    ctx.fillStyle = '#87CEEB'
+    ctx.fillRect(0, 0, this.cw, this.ch)
+    ctx.fillStyle = '#FFFFFF'
+    ctx.font = FONT_TITLE
+    ctx.fillText('MC PE v1.0', 10, 30)
+    ctx.font = FONT_SMALL
+    ctx.fillText('iQOO Watch GT - ' + this.cw + 'x' + this.ch, 10, 48)
+    ctx.fillText('world 80x32, block=' + this.blockSize + 'px', 10, 62)
+    ctx.fillStyle = '#00FF00'
+    ctx.fillText('Canvas OK, starting loop...', 10, 80)
+    // 画个色块确认像素输出
+    ctx.fillStyle = '#FF0000'
+    ctx.fillRect(10, this.ch - 20, 20, 20)
+    ctx.fillStyle = '#00FF00'
+    ctx.fillRect(35, this.ch - 20, 20, 20)
+    ctx.fillStyle = '#0000FF'
+    ctx.fillRect(60, this.ch - 20, 20, 20)
   }
 
   start() {
+    if (this.running) return
     this.running = true
     this.lastTime = Date.now()
-    this.loop()
+    // 用 setInterval 而不是递归 setTimeout — 手表系统更稳定
+    if (this.timerId) clearInterval(this.timerId)
+    this.timerId = setInterval(() => this._tick(), 50) // 20 FPS
+    console.log('[MC] Game loop started, 20fps, interval id=', this.timerId)
   }
 
   stop() {
     this.running = false
+    if (this.timerId) {
+      clearInterval(this.timerId)
+      this.timerId = null
+    }
   }
 
-  loop() {
-    if (!this.running) return
-    const now = Date.now()
-    const dt = now - this.lastTime
-    this.lastTime = now
-    this.fps = Math.round(1000 / Math.max(dt, 1))
+  _tick() {
+    try {
+      const now = Date.now()
+      const dt = now - this.lastTime
+      this.lastTime = now
+      this.fps = Math.round(1000 / Math.max(dt, 1))
 
-    // 弹窗打开时暂停游戏物理
-    if (!this.paused && !this.currentPage) {
-      this.update()
+      if (!this.currentPage) {
+        this.update()
+      }
+      this.render()
+    } catch (e) {
+      console.log('[MC] _tick ERROR:', e.message)
     }
-    this.render()
-
-    const frameTime = 50
-    const delay = Math.max(0, frameTime - dt)
-    setTimeout(() => this.loop(), delay)
   }
 
   update() {
@@ -111,12 +147,8 @@ class Game {
   render() {
     const hit = this.physics.raycast(this.player, 5)
     this.renderer.render(this.world, this.player, hit)
-
-    // 主 HUD（按钮 + 快捷栏 + 控制区）
     this.modalButtons = []
     this.drawHUD()
-
-    // 弹窗
     if (this.currentPage) {
       this.drawModal()
     }
@@ -131,10 +163,10 @@ class Game {
     ctx.fillStyle = 'rgba(0,0,0,0.5)'
     ctx.fillRect(5, 5, 55, 18)
     ctx.fillStyle = '#FFFFFF'
-    ctx.font = 'bold 12px sans-serif'
+    ctx.font = FONT_BOLD
     ctx.fillText(this.fps + ' fps', 8, 17)
 
-    // 右上角菜单按钮（齿轮图标）
+    // 右上角菜单按钮（齿轮）
     const btnSize = 28
     const btnX = this.cw - btnSize - 6
     const btnY = 6
@@ -145,16 +177,14 @@ class Game {
     ctx.lineWidth = 1.5
     this.roundRect(ctx, btnX, btnY, btnSize, btnSize, 6)
     ctx.stroke()
-    // 齿轮 emoji
     ctx.fillStyle = '#FFD700'
-    ctx.font = '16px sans-serif'
+    ctx.font = FONT_TITLE
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText('⚙', btnX + btnSize / 2 + 1, btnY + btnSize / 2 + 1)
     ctx.textAlign = 'start'
     ctx.textBaseline = 'alphabetic'
 
-    // 注册为可点击按钮
     this.modalButtons.push({
       x: btnX, y: btnY, w: btnSize, h: btnSize,
       action: () => this.openMenu()
@@ -164,7 +194,7 @@ class Game {
     ctx.fillStyle = 'rgba(0,0,0,0.5)'
     ctx.fillRect(this.cw - 80, 40, 75, 16)
     ctx.fillStyle = '#FFFFFF'
-    ctx.font = 'bold 10px sans-serif'
+    ctx.font = FONT_SMALL
     ctx.fillText(Math.floor(this.player.x) + ',' + Math.floor(this.player.y), this.cw - 77, 52)
 
     // 控制区分隔
@@ -176,14 +206,15 @@ class Game {
     ctx.lineTo(this.cw, midY)
     ctx.stroke()
 
-    // 控制区
+    // 控制区背景
     ctx.fillStyle = 'rgba(0,0,0,0.3)'
     ctx.fillRect(0, midY, this.cw / 3, this.ch - midY)
     ctx.fillRect(this.cw * 2 / 3, midY, this.cw / 3, this.ch - midY)
     ctx.fillRect(this.cw / 3, midY, this.cw / 3, this.ch - midY)
 
+    // 控制区按钮文字
     ctx.fillStyle = '#FFFFFF'
-    ctx.font = 'bold 14px sans-serif'
+    ctx.font = FONT_TITLE
     ctx.textAlign = 'center'
     const ctrlMidY = midY + (this.ch - midY) / 2
     ctx.fillText('◀', this.cw / 6, ctrlMidY)
@@ -214,13 +245,8 @@ class Game {
 
   // ======== 弹窗系统 ========
 
-  openMenu() {
-    this.currentPage = PAGE.MAIN_MENU
-  }
-
-  closeModal() {
-    this.currentPage = null
-  }
+  openMenu() { this.currentPage = PAGE.MAIN_MENU }
+  closeModal() { this.currentPage = null }
 
   drawModal() {
     const ctx = this.ctx
@@ -250,7 +276,7 @@ class Game {
     ctx.fill()
 
     ctx.fillStyle = '#FFD700'
-    ctx.font = 'bold 14px sans-serif'
+    ctx.font = FONT_TITLE
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
 
@@ -271,7 +297,7 @@ class Game {
     this.roundRect(ctx, closeX, closeY, closeSize, closeSize, 4)
     ctx.fill()
     ctx.fillStyle = '#FFFFFF'
-    ctx.font = 'bold 13px sans-serif'
+    ctx.font = FONT_BOLD
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText('✕', closeX + closeSize / 2, closeY + closeSize / 2)
@@ -296,14 +322,12 @@ class Game {
   }
 
   drawMenuContent(x, y, w, h) {
-    const ctx = this.ctx
     const items = [
       { label: '▶ 继续游戏', action: () => this.closeModal() },
       { label: '⚙ 设置', action: () => { this.currentPage = PAGE.SETTINGS } },
-      { label: 'ℹ 关于 / 开发团队', action: () => { this.currentPage = PAGE.ABOUT } },
+      { label: 'ℹ 关于', action: () => { this.currentPage = PAGE.ABOUT } },
       { label: '⟳ 重生', action: () => { this.respawn(); this.closeModal() } }
     ]
-
     this.drawButtons(x, y, w, h, items)
   }
 
@@ -311,39 +335,22 @@ class Game {
     const ctx = this.ctx
     let curY = y
 
-    // 标题
     ctx.fillStyle = '#94A3B8'
-    ctx.font = '10px sans-serif'
+    ctx.font = FONT_SMALL
     ctx.textAlign = 'center'
     ctx.fillText('⎺⎺⎺ 游戏设置 ⎺⎺⎺', x + w / 2, curY)
     ctx.textAlign = 'start'
-    curY += 16
+    curY += 18
 
-    // 帧率显示开关（简单版：显示当前 fps 固定为开）
     ctx.fillStyle = '#E2E8F0'
-    ctx.font = '12px sans-serif'
-    ctx.fillText('帧率显示:  开启', x, curY)
-    curY += 18
+    ctx.font = FONT_NORMAL
+    ctx.fillText('帧率显示:  开启', x, curY); curY += 18
+    ctx.fillText('快捷栏:  ' + (this.selectedIndex + 1) + '/' + HOTBAR.length, x, curY); curY += 18
+    ctx.fillText('世界:  ' + this.world.width + 'x' + this.world.height, x, curY); curY += 18
+    ctx.fillText('屏幕:  ' + this.cw + 'x' + this.ch, x, curY); curY += 24
 
-    ctx.fillText('快捷栏方块:  ' + (this.selectedIndex + 1) + '/' + HOTBAR.length, x, curY)
-    curY += 18
-
-    ctx.fillText('世界尺寸:  ' + this.world.width + ' × ' + this.world.height, x, curY)
-    curY += 18
-
-    ctx.fillText('屏幕:  ' + this.cw + ' × ' + this.ch + ' (iQOO Watch GT)', x, curY)
-    curY += 24
-
-    ctx.fillStyle = '#64748B'
-    ctx.font = '10px sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('（功能持续更新中…）', x + w / 2, curY)
-    ctx.textAlign = 'start'
-    curY += 22
-
-    // 按钮
     const items = [
-      { label: '← 返回主菜单', action: () => { this.currentPage = PAGE.MAIN_MENU } },
+      { label: '← 返回', action: () => { this.currentPage = PAGE.MAIN_MENU } },
       { label: '✕ 关闭', action: () => this.closeModal() }
     ]
     this.drawButtons(x, curY, w, h - (curY - y), items)
@@ -354,67 +361,50 @@ class Game {
     let curY = y
 
     ctx.fillStyle = '#94A3B8'
-    ctx.font = '10px sans-serif'
+    ctx.font = FONT_SMALL
     ctx.textAlign = 'center'
     ctx.fillText('⎺⎺⎺ MINECRAFT PE v1.0 ⎺⎺⎺', x + w / 2, curY)
     ctx.textAlign = 'start'
-    curY += 16
-
-    ctx.fillStyle = '#E2E8F0'
-    ctx.font = '12px sans-serif'
-    ctx.fillText('像素版 Minecraft for iQOO Watch GT', x, curY)
     curY += 18
 
+    ctx.fillStyle = '#E2E8F0'
+    ctx.font = FONT_NORMAL
+    ctx.fillText('像素版 for iQOO Watch GT', x, curY); curY += 16
     ctx.fillStyle = '#64748B'
-    ctx.font = '10px sans-serif'
-    ctx.fillText('适配: BlueOS 蓝河系统 390×450', x, curY)
-    curY += 22
+    ctx.fillText('BlueOS 蓝河系统 ' + this.cw + 'x' + this.ch, x, curY); curY += 24
 
-    // 开发团队标题
     ctx.fillStyle = '#FFD700'
-    ctx.font = 'bold 12px sans-serif'
+    ctx.font = FONT_BOLD
     ctx.textAlign = 'center'
     ctx.fillText('— 开发团队 —', x + w / 2, curY)
     ctx.textAlign = 'start'
     curY += 16
 
-    // 团队成员卡片
     for (let i = 0; i < TEAM.length; i++) {
       const m = TEAM[i]
-      const cardH = 34
+      const cardH = 32
       ctx.fillStyle = '#2D3A4F'
       this.roundRect(ctx, x, curY, w, cardH, 6)
       ctx.fill()
-
-      // 名字
       ctx.fillStyle = '#FFD700'
-      ctx.font = 'bold 13px sans-serif'
-      ctx.fillText(m.name, x + 8, curY + 16)
-      // 角色
+      ctx.font = FONT_BOLD
+      ctx.fillText(m.name, x + 8, curY + 14)
       ctx.fillStyle = '#94A3B8'
-      ctx.font = '9px sans-serif'
-      ctx.fillText(m.role, x + 8, curY + 28)
-      // 描述
-      ctx.fillStyle = '#64748B'
-      ctx.font = '9px sans-serif'
-      ctx.textAlign = 'right'
-      ctx.fillText(m.desc, x + w - 8, curY + 20)
-      ctx.textAlign = 'start'
-
+      ctx.font = FONT_SMALL
+      ctx.fillText(m.role, x + 8, curY + 26)
       curY += cardH + 4
     }
 
-    curY += 6
+    curY += 4
     ctx.fillStyle = '#475569'
-    ctx.font = '9px sans-serif'
+    ctx.font = FONT_SMALL
     ctx.textAlign = 'center'
-    ctx.fillText('Made with ♥ for Vivo BlueOS', x + w / 2, curY)
+    ctx.fillText('Made with ♥ for BlueOS', x + w / 2, curY)
     ctx.textAlign = 'start'
     curY += 14
 
-    // 返回按钮
     const items = [
-      { label: '← 返回主菜单', action: () => { this.currentPage = PAGE.MAIN_MENU } },
+      { label: '← 返回', action: () => { this.currentPage = PAGE.MAIN_MENU } },
       { label: '✕ 关闭', action: () => this.closeModal() }
     ]
     this.drawButtons(x, curY, w, h - (curY - y), items)
@@ -422,7 +412,7 @@ class Game {
 
   drawButtons(x, y, w, h, items) {
     const ctx = this.ctx
-    const btnH = 36
+    const btnH = 34
     const gap = 8
     for (let i = 0; i < items.length; i++) {
       const by = y + i * (btnH + gap)
@@ -437,17 +427,15 @@ class Game {
       ctx.stroke()
 
       ctx.fillStyle = '#FFFFFF'
-      ctx.font = 'bold 13px sans-serif'
+      ctx.font = FONT_BOLD
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText(items[i].label, x + w / 2, by + btnH / 2)
       ctx.textAlign = 'start'
       ctx.textBaseline = 'alphabetic'
 
-      const bx = x
-      const bw = w
       this.modalButtons.push({
-        x: bx, y: by, w: bw, h: btnH,
+        x, y: by, w, h: btnH,
         action: items[i].action
       })
     }
@@ -513,10 +501,7 @@ class Game {
     const t = touches[0]
     this.touchStartPos = { x: t.clientX, y: t.clientY }
     this.touchStartT = Date.now()
-
-    // 弹窗打开时，所有点击都走弹窗按钮命中
     if (this.currentPage) return
-
     this.updateControlInput(t.clientX, t.clientY)
   }
 
@@ -531,8 +516,11 @@ class Game {
     this.clearMovement()
 
     if (this.touchStartPos && this.touchStartT) {
-      const dx = this.touchStartPos.x - (touches && touches[0] ? touches[0].clientX : this.touchStartPos.x)
-      const dy = this.touchStartPos.y - (touches && touches[0] ? touches[0].clientY : this.touchStartPos.y)
+      const lastT = (touches && touches[0]) ? touches[0] : null
+      const endX = lastT ? lastT.clientX : this.touchStartPos.x
+      const endY = lastT ? lastT.clientY : this.touchStartPos.y
+      const dx = this.touchStartPos.x - endX
+      const dy = this.touchStartPos.y - endY
       const dist = Math.sqrt(dx * dx + dy * dy)
       const dur = Date.now() - this.touchStartT
 
@@ -540,19 +528,17 @@ class Game {
         const cx = this.touchStartPos.x
         const cy = this.touchStartPos.y
 
-        // 先检查弹窗按钮
         if (this.currentPage) {
           for (const b of this.modalButtons) {
             if (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h) {
-              b.action()
+              try { b.action() } catch (e) { console.log('[MC] btn action err:', e.message) }
               break
             }
           }
         } else {
-          // 检查右上角菜单按钮
           for (const b of this.modalButtons) {
             if (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h) {
-              b.action()
+              try { b.action() } catch (e) { console.log('[MC] btn action err:', e.message) }
               this.touchStartPos = null
               this.touchStartT = 0
               return

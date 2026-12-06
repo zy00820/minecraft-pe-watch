@@ -11,11 +11,12 @@
     "designWidth": 390
   },
   "display": {
-    "backgroundColor": "#000000"
+    "backgroundColor": "#1E293B"
   },
   "features": [
     { "name": "blueos.app.app" },
     { "name": "blueos.app.router" },
+    { "name": "system.device" },
     { "name": "system.rotation" },
     { "name": "system.timer" },
     { "name": "system.prompt" },

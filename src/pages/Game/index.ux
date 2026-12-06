@@ -1,150 +1,162 @@
 <template>
-  <div class="game-container">
-    <!-- 兜底文字：如果这两行都不显示 = 渲染链路崩了 -->
-    <text class="tip" show="{{showTip}}">MC PE v1.0</text>
+  <!--
+    iQOO Watch GT 分辨率: 390 × 450
+    BlueOS 3.0+ (minPlatformVersion 1070)
+    事件绑定父层 div，canvas 用 100% 填充
+  -->
+  <div class="app-root"
+       ontouchstart="onTouchStart"
+       ontouchmove="onTouchMove"
+       ontouchend="onTouchEnd"
+       ontouchcancel="onTouchEnd">
 
-    <!-- 游戏画布：必须有明确像素尺寸 -->
-    <canvas id="game" class="game-canvas"
-      bindtouchstart="onTouchStart"
-      bindtouchmove="onTouchMove"
-      bindtouchend="onTouchEnd"
-      bindtouchcancel="onTouchEnd">
-    </canvas>
+    <!-- 兜底调试文字：如果这行都不显示 → CSS 或 manifest 问题 -->
+    <text class="dbg">{{dbgText}}</text>
+
+    <!-- 游戏画布：100% 填充父容器，不设 width/height 属性（BlueOS canvas 不支持改内部尺寸） -->
+    <canvas id="game-canvas" class="game-canvas"></canvas>
   </div>
 </template>
 
 <style>
-  /* 铁律：绝对定位子元素的父容器必须 position: relative */
-  .game-container {
-    width: 390px;
-    height: 450px;
+  /* 根容器占满屏幕 */
+  .app-root {
+    width: 100%;
+    height: 100%;
     position: relative;
-    flex-direction: column;
-    background-color: #87CEEB;
+    background-color: #1E293B;
   }
 
-  /* canvas 明确像素尺寸，不能用 100%（会导致 0×0 黑屏） */
+  /* canvas 100% 填充 — 让 BlueOS 自动分配正确尺寸 */
   .game-canvas {
-    width: 390px;
-    height: 450px;
+    width: 100%;
+    height: 100%;
     position: absolute;
     left: 0;
     top: 0;
     background-color: #87CEEB;
   }
 
-  /* 兜底提示文字 */
-  .tip {
+  /* 调试文字 */
+  .dbg {
     position: absolute;
     left: 4px;
-    top: 4px;
-    font-size: 12px;
-    color: #FFFFFF;
-    background-color: rgba(0, 0, 0, 0.6);
-    padding-left: 4px;
-    padding-right: 4px;
+    top: 2px;
+    font-size: 10px;
+    color: #000000;
+    background-color: #FFFFFF;
+    padding-left: 2px;
+    padding-right: 2px;
+    z-index: 10;
   }
 </style>
 
 <script>
   import Game from './game/Game.js'
 
+  // BlueOS 设备信息 API
+  import device from '@system.device'
+
   export default {
     data: {
       game: null,
-      showTip: true
-    },
-
-    onCreate() {
-      console.log('[MC] Page onCreate')
+      dbgText: 'init...',
+      canvasW: 0,
+      canvasH: 0
     },
 
     onShow() {
-      console.log('[MC] Page onShow')
+      console.log('[MC] === Page onShow ===')
+      this.dbgText = 'onShow'
 
-      // 获取canvas元素
-      const canvas = this.$element('game')
+      // 尝试从 device API 获取真实屏幕尺寸
+      const self = this
+      let realW = 390
+      let realH = 450
+
+      try {
+        device.getInfo({
+          success: function (info) {
+            console.log('[MC] device info:', JSON.stringify(info))
+            realW = info.windowWidth || info.screenWidth || 390
+            realH = info.windowHeight || info.screenHeight || 450
+            self.canvasW = realW
+            self.canvasH = realH
+            self.dbgText = 'screen:' + realW + 'x' + realH
+
+            // 获取 canvas 并启动
+            self._startGame(realW, realH)
+          },
+          fail: function (err) {
+            console.log('[MC] device.getInfo fail:', err)
+            self.canvasW = realW
+            self.canvasH = realH
+            self.dbgText = 'fallback 390x450'
+            self._startGame(realW, realH)
+          }
+        })
+      } catch (e) {
+        console.log('[MC] device API not available:', e.message)
+        self.canvasW = realW
+        self.canvasH = realH
+        self.dbgText = 'fallback 390x450'
+        self._startGame(realW, realH)
+      }
+    },
+
+    _startGame(cw, ch) {
+      const self = this
+
+      // 获取 canvas
+      let canvas = null
+      try {
+        canvas = this.$element('game-canvas')
+      } catch (e) {
+        console.log('[MC] $element fail:', e.message)
+      }
+
       if (!canvas) {
-        console.log('[MC] FATAL: canvas element NOT found!')
+        this.dbgText = 'ERR:no canvas'
+        console.log('[MC] FATAL: canvas NOT found')
         return
       }
-      console.log('[MC] canvas element found, getting 2d context...')
 
+      console.log('[MC] canvas found, getContext...')
       const ctx = canvas.getContext('2d')
       if (!ctx) {
-        console.log('[MC] FATAL: getContext failed!')
+        this.dbgText = 'ERR:no ctx'
+        console.log('[MC] FATAL: getContext failed')
         return
       }
 
-      // 明确指定canvas内部像素尺寸（JS属性）
-      // BlueOS canvas 默认 width/height 可能是 0 或 undefined
-      const cw = 390
-      const ch = 450
-      try {
-        canvas.width = cw
-        canvas.height = ch
-      } catch (e) {
-        console.log('[MC] canvas.width setter not supported:', e.message)
-      }
+      // 重要：BlueOS 不支持 canvas.width/height 直接赋值
+      // canvas 尺寸由 CSS 100% 填充父容器决定
+      // 我们只把 cw/ch 传给 Game 用作逻辑坐标
 
-      console.log('[MC] Creating Game with', cw, 'x', ch)
-
-      // 创建并启动游戏
+      console.log('[MC] start Game', cw, 'x', ch)
       try {
         this.game = new Game(ctx, cw, ch)
         this.game.start()
+        this.dbgText = 'OK:' + cw + 'x' + ch
         console.log('[MC] Game started OK')
       } catch (e) {
+        this.dbgText = 'ERR:game init'
         console.log('[MC] Game init FAILED:', e.message, e.stack)
       }
-
-      // 屏蔽手势返回（防止误触退出游戏）
-      try {
-        this.$page.setStopGestureQuit(1)
-      } catch (e) {
-        console.log('[MC] setStopGestureQuit not supported')
-      }
-
-      // 3秒后隐藏兜底文字
-      setTimeout(() => {
-        this.showTip = false
-      }, 3000)
     },
 
     onHide() {
-      if (this.game) {
-        this.game.stop()
-      }
-    },
-
-    onPause() {
-      if (this.game) {
-        this.game.stop()
-      }
-    },
-
-    onResume() {
-      if (this.game) {
-        this.game.start()
-      }
+      if (this.game) this.game.stop()
     },
 
     onTouchStart(e) {
-      if (this.game) {
-        this.game.onTouchStart(e.touches)
-      }
+      if (this.game) this.game.onTouchStart(e.touches)
     },
-
     onTouchMove(e) {
-      if (this.game) {
-        this.game.onTouchMove(e.touches)
-      }
+      if (this.game) this.game.onTouchMove(e.touches)
     },
-
     onTouchEnd(e) {
-      if (this.game) {
-        this.game.onTouchEnd(e.touches)
-      }
+      if (this.game) this.game.onTouchEnd(e.touches)
     }
   }
 </script>
